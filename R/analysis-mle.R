@@ -169,7 +169,7 @@ mle_vcov_vec <- function(lm_fit, lmm_fit){
                  ncol = {n_delta + n_kappa + 2}, 0)
   vcov_lm_fit <- vcov(lm_fit)
   vcov_fixed_ef <- vcov(lmm_fit)
-  var_sigma_sq <- (2 * sigma_sq ^ 4) / (length(lm_fit$residuals) - 1)
+  var_sigma_sq <- (2 * sigma_sq ^ 2) / (length(lm_fit$residuals) - 1)
   var_random_int <- lmertest(lmm_fit)
   vcov[1:n_delta, 1:n_delta] <- vcov_lm_fit
   vcov[{n_delta + 1}, {n_delta + 1}] <- var_sigma_sq
@@ -181,15 +181,21 @@ mle_vcov_vec <- function(lm_fit, lmm_fit){
 }
 lmertest <- function(lmm_fit){
   out <- tryCatch(
-    { var_random_int <- lmerTest::as_lmerModLmerTest(lmm_fit)@vcov_varpar[1, 1]
+    { vcov_varpar <- lmerTest::as_lmerModLmerTest(lmm_fit)@vcov_varpar
     },
     warning = function(cond){
       warning("There has been a warning from the lmerTest package while computing the covariance matrix of the variance parameters of the linear mixed model:",
               call. = FALSE)
-      var_random_int <- lmerTest::as_lmerModLmerTest(lmm_fit)@vcov_varpar[1, 1]
+      vcov_varpar <- lmerTest::as_lmerModLmerTest(lmm_fit)@vcov_varpar
     }
   )
-  return(out)
+  # vcov_varpar is the covariance matrix of (theta, sigma), where theta is the
+  # sd of the random intercept divided by the residual sd sigma. The variance of
+  # the random intercept is theta^2 * sigma^2
+  theta <- lme4::getME(lmm_fit, "theta")
+  sigma <- stats::sigma(lmm_fit)
+  grad <- c(2 * theta * sigma ^ 2, 2 * theta ^ 2 * sigma)
+  c(t(grad) %*% out %*% grad)
 }
 mle_get_coef_using_vec <- function(vec) {
   n_delta <- floor((length(vec) - 2) / 2)
