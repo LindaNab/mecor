@@ -2,8 +2,24 @@
 deltamethod <- function(func,
                         vec,
                         vcov_vec) {
-  j_func <- numDeriv::jacobian(func, vec, method = "simple")
-  vcov <- j_func %*% vcov_vec %*% t(j_func)
+  # differentiate with respect to vec expressed in units of its standard errors,
+  # so that the step size (and thus vcov) does not depend on the units of
+  # measurement of the variables. Elements of vec that have no variance do not
+  # contribute to vcov
+  random <- which(!(diag(vcov_vec) %in% 0))
+  if (length(random) == 0) {
+    n_out <- length(func(vec))
+    return(matrix(0, n_out, n_out))
+  }
+  se <- sqrt(diag(vcov_vec)[random])
+  se[is.na(se)] <- 1 # vcov will be NA
+  func_scaled <- function(x) {
+    vec[random] <- x * se
+    func(vec)
+  }
+  j_func <- numDeriv::jacobian(func_scaled, vec[random] / se)
+  j_func <- sweep(j_func, 2, se, "/")
+  vcov <- j_func %*% vcov_vec[random, random, drop = FALSE] %*% t(j_func)
 }
 # delta method
 standard_get_vcov <- function(beta_star,
